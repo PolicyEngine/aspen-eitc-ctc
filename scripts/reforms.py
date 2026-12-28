@@ -460,6 +460,16 @@ def create_aspen_reform():
     )
 
 
+def create_aspen_household_reform():
+    """The Aspen reform for one household, on the model's own formulas.
+
+    It leaves out the overrides in create_microsimulation_compatibility_reform,
+    which replace state tax and marginal rate formulas with older copies.
+    """
+    streamlined_eitc, ctc_phase_out, ctc_minimum, _, parameters = create_aspen_reform()
+    return streamlined_eitc, ctc_phase_out, ctc_minimum, parameters
+
+
 def create_cbo_lsr_reform():
     """
     Create a reform that enables CBO labor supply responses.

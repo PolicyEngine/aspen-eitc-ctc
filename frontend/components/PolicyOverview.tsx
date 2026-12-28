@@ -390,6 +390,23 @@ export default function PolicyOverview() {
         </div>
       </div>
 
+      {/* Model versions */}
+      <div className="border-t pt-4 text-sm text-gray-500">
+        <p className="font-medium mb-1">Model</p>
+        <p>
+          The household results use version 2.2.5 of{' '}
+          <a
+            href="https://github.com/PolicyEngine/policyengine-us"
+            target="_blank"
+            rel="noreferrer"
+            className="text-primary-600 hover:underline"
+          >
+            PolicyEngine&rsquo;s US model
+          </a>
+          . The national figures come from an earlier version, calculated in April 2026.
+        </p>
+      </div>
+
       {/* Sources */}
       <div className="border-t pt-4 text-sm text-gray-500">
         <p className="font-medium mb-1">Source</p>

@@ -14,7 +14,7 @@ bootstrap_policyengine_us()
 
 from policyengine_us import Simulation
 
-from reforms import create_aspen_reform
+from reforms import create_aspen_household_reform
 
 
 def build_household_situation(params: dict[str, Any]) -> dict[str, Any]:
@@ -37,7 +37,6 @@ def build_household_situation(params: dict[str, Any]) -> dict[str, Any]:
             "you": {
                 "age": {year_str: age_head},
                 "employment_income": {year_str: None},
-                "marginal_tax_rate": {year_str: None},
             },
         },
         "families": {"your family": {"members": ["you"]}},
@@ -131,6 +130,20 @@ def _interpolate(xs: list[float], ys: list[float], x: float) -> float:
     return ys[-1]
 
 
+def _marginal_tax_rates(incomes: list[float], net_incomes: list[float]) -> list[float]:
+    """The share of each step in earnings that doesn't raise net income.
+
+    Each point has the rate of the step above it, and the last point has the
+    rate of the step below it.
+    """
+
+    rates = [
+        1 - (net_incomes[i + 1] - net_incomes[i]) / (incomes[i + 1] - incomes[i])
+        for i in range(len(incomes) - 1)
+    ]
+    return rates + rates[-1:]
+
+
 def calculate_household_impact(
     request: dict[str, Any],
 ) -> dict[str, Any]:
@@ -138,7 +151,7 @@ def calculate_household_impact(
 
     year = int(request["year"])
     situation = build_household_situation(request)
-    reform = create_aspen_reform()
+    reform = create_aspen_household_reform()
 
     baseline = Simulation(situation=situation)
     reform_sim = Simulation(situation=situation, reform=reform)
@@ -152,12 +165,8 @@ def calculate_household_impact(
     reform_net_income = _extract_axis_values(
         reform_sim, "household_net_income", year, situation
     )
-    baseline_mtr = _extract_axis_values(
-        baseline, "marginal_tax_rate", year, situation
-    )
-    reform_mtr = _extract_axis_values(
-        reform_sim, "marginal_tax_rate", year, situation
-    )
+    baseline_mtr = _marginal_tax_rates(income_range, baseline_net_income)
+    reform_mtr = _marginal_tax_rates(income_range, reform_net_income)
 
     net_income_change = [
         reform_net_income[i] - baseline_net_income[i]

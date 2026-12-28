@@ -13,13 +13,13 @@ app = modal.App(APP_NAME)
 
 image = (
     modal.Image.debian_slim(python_version="3.11")
-    .apt_install("git")
     .pip_install(
         "fastapi>=0.115.0",
         "pydantic>=2.0",
         "httpx>=0.28.0",
         "tables>=3.10.2",
-        "git+https://github.com/PolicyEngine/policyengine-us.git",
+        "policyengine-us==2.2.5",
+        "policyengine-core==3.43.0",
     )
     .add_local_python_source("scripts", copy=True)
 )
