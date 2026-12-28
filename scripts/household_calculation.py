@@ -37,6 +37,8 @@ def build_household_situation(params: dict[str, Any]) -> dict[str, Any]:
             "you": {
                 "age": {year_str: age_head},
                 "employment_income": {year_str: None},
+                # The page doesn't ask for hours, and the model treats missing hours as zero.
+                "weekly_hours_worked_before_lsr": {year_str: 35},
             },
         },
         "families": {"your family": {"members": ["you"]}},

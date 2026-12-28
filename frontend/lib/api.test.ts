@@ -116,6 +116,9 @@ describe("calculateHouseholdImpact without a household backend", () => {
     const [baselineBody, reformBody] = requestBodies();
     expect(baselineBody.country).toBe("us");
     expect(baselineBody).not.toHaveProperty("policy");
+    expect(baselineBody.household).toMatchObject({
+      people: { you: { weekly_hours_worked_before_lsr: { "2026": 35 } } },
+    });
     expect(reformBody.country).toBe("us");
     expect(reformBody.household).toEqual(baselineBody.household);
     expect(reformBody.policy).toMatchObject({
@@ -152,8 +155,8 @@ describe("calculateHouseholdImpact without a household backend", () => {
       net_income_change: [0, 2000, 0],
       baseline_net_income: [0, 10000, 19000],
       reform_net_income: [0, 12000, 19000],
-      baseline_mtr: [0.1, 0.1, 0.2],
-      reform_mtr: [-0.2, 0.05, 0.2],
+      baseline_mtr: [0, expect.closeTo(0.1), expect.closeTo(0.1)],
+      reform_mtr: [expect.closeTo(-0.2), expect.closeTo(0.3), expect.closeTo(0.3)],
       benefit_at_income: { baseline: 5000, reform: 6000, difference: 1000 },
       x_axis_max: 20000,
     });

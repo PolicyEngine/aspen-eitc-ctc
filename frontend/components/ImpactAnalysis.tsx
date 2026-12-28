@@ -15,6 +15,7 @@ import {
   Customized,
 } from 'recharts';
 import { useHouseholdImpact } from '@/hooks/useHouseholdImpact';
+import { findCliffs } from '@/lib/cliffs';
 import type { HouseholdRequest, HouseholdImpactResponse } from '@/lib/types';
 
 interface Props {
@@ -283,6 +284,7 @@ function NetIncomeChart({ data, xMax, income, year }: ChartProps) {
 
 /** Marginal tax rate schedules with benefit cliff detection table */
 function MTRChart({ data, xMax, income, year }: ChartProps) {
+  const step = data.income_range[1] - data.income_range[0];
   const chartData = data.income_range
     .map((inc, i) => ({
       income: inc,
@@ -291,37 +293,8 @@ function MTRChart({ data, xMax, income, year }: ChartProps) {
     }))
     .filter((d) => d.income <= xMax);
 
-  // Detect benefit cliffs: income ranges where MTR > 100%
-  const findCliffs = (mtr: number[], netIncome: number[]) => {
-    const cliffs: { start: number; end: number; peakMTR: number; netLoss: number }[] = [];
-    let inCliff = false;
-    let cliffStart = 0;
-    let peakMTR = 0;
-
-    for (let i = 0; i < mtr.length; i++) {
-      if (data.income_range[i] > xMax) break;
-      if (mtr[i] > 1 && !inCliff) {
-        inCliff = true;
-        cliffStart = data.income_range[i];
-        peakMTR = mtr[i];
-      } else if (mtr[i] > 1 && inCliff) {
-        peakMTR = Math.max(peakMTR, mtr[i]);
-      } else if (mtr[i] <= 1 && inCliff) {
-        inCliff = false;
-        const startIdx = data.income_range.indexOf(cliffStart);
-        cliffs.push({
-          start: cliffStart,
-          end: data.income_range[i],
-          peakMTR,
-          netLoss: netIncome[startIdx] - netIncome[i],
-        });
-      }
-    }
-    return cliffs;
-  };
-
-  const baselineCliffs = findCliffs(data.baseline_mtr, data.baseline_net_income);
-  const reformCliffs = findCliffs(data.reform_mtr, data.reform_net_income);
+  const baselineCliffs = findCliffs(data.income_range, data.baseline_mtr, data.baseline_net_income, xMax);
+  const reformCliffs = findCliffs(data.income_range, data.reform_mtr, data.reform_net_income, xMax);
   const hasCliffs = baselineCliffs.length > 0 || reformCliffs.length > 0;
 
   const CliffTable = ({ cliffs, label, color }: { cliffs: typeof baselineCliffs; label: string; color: string }) => (
@@ -359,7 +332,7 @@ function MTRChart({ data, xMax, income, year }: ChartProps) {
           Marginal Tax Rate Schedule ({year})
         </h3>
         <p className="text-sm text-gray-500 mb-4">
-          The effective marginal tax rate on each additional dollar earned, accounting for taxes and benefit phase-outs.
+          Each rate shows how much of the next {formatCurrency(step)} in earnings goes to taxes and reduced benefits.
           Values are clamped to the -200% to 200% range.
         </p>
         <ResponsiveContainer width="100%" height={400}>
@@ -377,10 +350,10 @@ function MTRChart({ data, xMax, income, year }: ChartProps) {
             />
             <Legend verticalAlign="top" />
             <ReferenceLine y={0} stroke="#e0e0e0" strokeWidth={1} />
-            <Line type="monotone" dataKey="baseline" stroke={BASELINE_COLOR} strokeWidth={2}
+            <Line type="stepAfter" dataKey="baseline" stroke={BASELINE_COLOR} strokeWidth={2}
               name="Current law" dot={false} strokeDasharray="6 3"
             />
-            <Line type="monotone" dataKey="reform" stroke={REFORM_COLOR} strokeWidth={2.5}
+            <Line type="stepAfter" dataKey="reform" stroke={REFORM_COLOR} strokeWidth={2.5}
               name="Aspen ESG reform" dot={false}
             />
             {income <= xMax && (
@@ -397,7 +370,7 @@ function MTRChart({ data, xMax, income, year }: ChartProps) {
           <h4 className="text-base font-semibold text-gray-800 mb-1">Benefit cliffs detected</h4>
           <p className="text-sm text-gray-500 mb-4">
             Income ranges where the effective marginal tax rate exceeds 100%, meaning earning more reduces net income.
-            These are typically caused by sharp eligibility cutoffs in programs like Head Start, SNAP, or housing subsidies.
+            These are typically caused by sharp eligibility cutoffs in programs like SNAP or housing subsidies.
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <CliffTable cliffs={baselineCliffs} label="Current law" color={BASELINE_COLOR} />
