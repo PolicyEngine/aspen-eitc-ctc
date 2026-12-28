@@ -14,7 +14,6 @@ from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from household_calculation import calculate_household_impact
 from model_versions import HOUSEHOLD_MODEL_VERSIONS
 
 OUTPUT_DIR = os.path.join(
@@ -68,6 +67,10 @@ def _round_list(values: list[float], decimals: int = 2) -> list[float]:
 
 def precompute_example(ex: dict) -> dict:
     """The household server's own answer for one example, rounded for the file."""
+    # Imported here: another model version can fail to import before its check.
+    from household_calculation import calculate_household_impact
+
+    check_loaded_models()
     result = calculate_household_impact(
         {
             "age_head": ex["age_head"],
@@ -108,7 +111,11 @@ def check_model_versions():
         if package.version != expected:
             raise SystemExit(f"Expected {name}=={expected}, found {package.version}.")
 
-        # A local checkout can shadow the package that supplied the metadata.
+
+def check_loaded_models():
+    """A local checkout can shadow the package that supplied the metadata."""
+    for name, expected in HOUSEHOLD_MODEL_VERSIONS.items():
+        package = distribution(name)
         module = name.replace("-", "_")
         loaded = Path(sys.modules[module].__file__).resolve()
         if loaded != package.locate_file(f"{module}/__init__.py").resolve():

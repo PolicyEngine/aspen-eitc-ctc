@@ -16,6 +16,7 @@ import {
 } from 'recharts';
 import { useHouseholdImpact } from '@/hooks/useHouseholdImpact';
 import { findCliffs } from '@/lib/cliffs';
+import { rateSteps } from '@/lib/rateSteps';
 import type { HouseholdRequest, HouseholdImpactResponse } from '@/lib/types';
 
 interface Props {
@@ -285,13 +286,7 @@ function NetIncomeChart({ data, xMax, income, year }: ChartProps) {
 /** Marginal tax rate schedules with benefit cliff detection table */
 function MTRChart({ data, xMax, income, year }: ChartProps) {
   const step = data.income_range[1] - data.income_range[0];
-  const chartData = data.income_range
-    .map((inc, i) => ({
-      income: inc,
-      baseline: Math.max(-2, Math.min(2, data.baseline_mtr[i])),
-      reform: Math.max(-2, Math.min(2, data.reform_mtr[i])),
-    }))
-    .filter((d) => d.income <= xMax);
+  const chartData = rateSteps(data, xMax);
 
   const baselineCliffs = findCliffs(data.income_range, data.baseline_mtr, data.baseline_net_income, xMax);
   const reformCliffs = findCliffs(data.income_range, data.reform_mtr, data.reform_net_income, xMax);
@@ -346,14 +341,14 @@ function MTRChart({ data, xMax, income, year }: ChartProps) {
               label={{ value: 'Marginal Tax Rate', angle: -90, position: 'left', offset: 0, style: { fill: '#666', fontSize: 12, textAnchor: 'middle' } }}
             />
             <Tooltip formatter={(value: number) => `${(value * 100).toFixed(1)}%`}
-              labelFormatter={(value: number) => `Employment Income: ${formatCurrency(value)}`}
+              labelFormatter={(value: number) => `Employment Income: ${formatCurrency(value - step / 2)} to ${formatCurrency(value + step / 2)}`}
             />
             <Legend verticalAlign="top" />
             <ReferenceLine y={0} stroke="#e0e0e0" strokeWidth={1} />
-            <Line type="stepAfter" dataKey="baseline" stroke={BASELINE_COLOR} strokeWidth={2}
+            <Line type="step" dataKey="baseline" stroke={BASELINE_COLOR} strokeWidth={2}
               name="Current law" dot={false} strokeDasharray="6 3"
             />
-            <Line type="stepAfter" dataKey="reform" stroke={REFORM_COLOR} strokeWidth={2.5}
+            <Line type="step" dataKey="reform" stroke={REFORM_COLOR} strokeWidth={2.5}
               name="Aspen ESG reform" dot={false}
             />
             {income <= xMax && (
