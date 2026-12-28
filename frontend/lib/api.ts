@@ -173,22 +173,12 @@ function interpolate(xs: number[], ys: number[], x: number): number {
 
 function computeMTRFallback(netIncome: number[], incomes: number[]): number[] {
   const mtr: number[] = [];
-  for (let i = 0; i < netIncome.length; i++) {
-    if (i === 0) {
-      if (incomes.length > 1) {
-        const dNet = netIncome[1] - netIncome[0];
-        const dInc = incomes[1] - incomes[0];
-        mtr.push(dInc > 0 ? 1 - dNet / dInc : 0);
-      } else {
-        mtr.push(0);
-      }
-    } else {
-      const dNet = netIncome[i] - netIncome[i - 1];
-      const dInc = incomes[i] - incomes[i - 1];
-      mtr.push(dInc > 0 ? 1 - dNet / dInc : 0);
-    }
+  for (let i = 0; i < incomes.length - 1; i++) {
+    const dNet = netIncome[i + 1] - netIncome[i];
+    const dInc = incomes[i + 1] - incomes[i];
+    mtr.push(1 - dNet / dInc);
   }
-  return mtr;
+  return mtr.concat(mtr.slice(-1));
 }
 
 export const api = {
@@ -252,22 +242,13 @@ export const api = {
       baselineResult.people["you"]["employment_income"][yearStr];
     const eitcChildCount: number[] =
       baselineResult.tax_units["your tax unit"]["eitc_child_count"][yearStr];
-    const baselineMTRRaw: number[] | undefined =
-      baselineResult.people["you"]["marginal_tax_rate"]?.[yearStr];
-    const reformMTRRaw: number[] | undefined =
-      reformResult.people["you"]["marginal_tax_rate"]?.[yearStr];
 
-    const baselineMTR =
-      baselineMTRRaw ?? computeMTRFallback(baselineNetIncome, incomeRange);
-    const unpatchedReformMTR =
-      reformMTRRaw ?? computeMTRFallback(reformNetIncome, incomeRange);
     const patchedReformNetIncome = reformNetIncome.map(
       (value: number, i: number) =>
         eitcChildCount[i] > 0 ? value : baselineNetIncome[i]
     );
-    const reformMTR = unpatchedReformMTR.map((value: number, i: number) =>
-      eitcChildCount[i] > 0 ? value : baselineMTR[i]
-    );
+    const baselineMTR = computeMTRFallback(baselineNetIncome, incomeRange);
+    const reformMTR = computeMTRFallback(patchedReformNetIncome, incomeRange);
 
     // Compute element-wise net income change
     const netIncomeChange = patchedReformNetIncome.map(

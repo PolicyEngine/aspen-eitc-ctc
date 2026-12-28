@@ -26,7 +26,8 @@ export function buildHouseholdSituation(params: HouseholdRequest): Record<string
       you: {
         age: { [yearStr]: age_head },
         employment_income: { [yearStr]: null },
-        marginal_tax_rate: { [yearStr]: null },
+        // The page doesn't ask for hours, and the model treats missing hours as zero.
+        weekly_hours_worked_before_lsr: { [yearStr]: 35 },
       },
     },
     families: { "your family": { members: ["you"] } },

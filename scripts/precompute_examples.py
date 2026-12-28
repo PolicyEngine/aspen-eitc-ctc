@@ -1,8 +1,7 @@
 """Pre-compute household impact data for the 3 example households.
 
-Uses the local policyengine-us package directly (not the API) so it works
-as soon as the package has the required reforms, without waiting for API
-deployment.
+Runs the household server's own calculation, so an example shows what a visitor
+gets for the same household. Install the versions that modal_app.py pins.
 
 Usage:
     python scripts/precompute_examples.py
@@ -11,19 +10,11 @@ Usage:
 import json
 import os
 import sys
+from importlib.metadata import PackageNotFoundError, distribution
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from policyengine_bootstrap import (
-    bootstrap_policyengine_us,
-    disable_automatic_structural_reforms,
-)
-
-bootstrap_policyengine_us()
-disable_automatic_structural_reforms()
-
-from policyengine_us import Simulation
-
-from reforms import create_aspen_reform
+from model_versions import HOUSEHOLD_MODEL_VERSIONS
 
 OUTPUT_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
@@ -35,7 +26,6 @@ OUTPUT_DIR = os.path.join(
 
 YEAR = 2026
 MAX_EARNINGS = 200000
-COUNT = 401
 
 EXAMPLES = [
     {
@@ -71,166 +61,69 @@ EXAMPLES = [
 ]
 
 
-def _build_situation(ex: dict) -> dict:
-    """Build PE household situation matching frontend/lib/household.ts."""
-    year_str = str(YEAR)
-    situation = {
-        "people": {
-            "you": {
-                "age": {year_str: ex["age_head"]},
-                "employment_income": {year_str: 0},
-            }
-        },
-        "families": {"your family": {"members": ["you"]}},
-        "marital_units": {"your marital unit": {"members": ["you"]}},
-        "spm_units": {"your household": {"members": ["you"]}},
-        "tax_units": {"your tax unit": {"members": ["you"]}},
-        "households": {
-            "your household": {
-                "members": ["you"],
-                "state_code": {year_str: ex["state_code"]},
-            }
-        },
-        "axes": [
-            [
-                {
-                    "name": "employment_income",
-                    "min": 0,
-                    "max": MAX_EARNINGS,
-                    "count": COUNT,
-                    "period": year_str,
-                }
-            ]
-        ],
-    }
-
-    if ex.get("in_nyc"):
-        situation["households"]["your household"]["county_str"] = {
-            year_str: "NEW_YORK_COUNTY_NY"
-        }
-
-    all_units = ["families", "spm_units", "tax_units", "households"]
-
-    # Add spouse
-    if ex["age_spouse"] is not None:
-        situation["people"]["your partner"] = {
-            "age": {year_str: ex["age_spouse"]}
-        }
-        for unit in all_units:
-            key = list(situation[unit].keys())[0]
-            situation[unit][key]["members"].append("your partner")
-        situation["marital_units"]["your marital unit"]["members"].append(
-            "your partner"
-        )
-
-    # Add dependents
-    dep_names = [
-        "your first dependent",
-        "your second dependent",
-    ] + [f"dependent_{i + 1}" for i in range(2, 10)]
-    for i, age in enumerate(ex["dependent_ages"]):
-        name = dep_names[i]
-        situation["people"][name] = {"age": {year_str: age}}
-        for unit in all_units:
-            key = list(situation[unit].keys())[0]
-            situation[unit][key]["members"].append(name)
-        situation["marital_units"][f"{name}'s marital unit"] = {
-            "members": [name]
-        }
-
-    return situation
-
-
-def _interpolate(xs, ys, x):
-    if x <= xs[0]:
-        return ys[0]
-    if x >= xs[-1]:
-        return ys[-1]
-    for i in range(len(xs) - 1):
-        if xs[i] <= x <= xs[i + 1]:
-            t = (x - xs[i]) / (xs[i + 1] - xs[i])
-            return ys[i] + t * (ys[i + 1] - ys[i])
-    return ys[-1]
-
-
-def _extract_axis_values(sim, variable, year, situation):
-    """Extract per-entity values from an axes simulation, matching the API reshape logic.
-
-    When axes are present, sim.calculate() returns a flat array with all
-    entity instances interleaved.  The API reshapes via:
-        result.reshape((-1, count_entities)).T[entity_index]
-    We replicate that here.
-    """
-    result = sim.calculate(variable, year)
-    variable_obj = sim.tax_benefit_system.get_variable(variable)
-    entity_plural = variable_obj.entity.plural
-
-    count_entities = len(situation[entity_plural])
-    # First entity in the dict (e.g. "you" for people, "your household" for households)
-    entity_index = 0
-
-    return (
-        result.astype(float)
-        .reshape((-1, count_entities))
-        .T[entity_index]
-        .tolist()
-    )
+def _round_list(values: list[float], decimals: int = 2) -> list[float]:
+    return [round(value, decimals) for value in values]
 
 
 def precompute_example(ex: dict) -> dict:
-    """Compute full household impact response for one example."""
-    situation = _build_situation(ex)
-    reform = create_aspen_reform()
+    """The household server's own answer for one example, rounded for the file."""
+    # Imported here: another model version can fail to import before its check.
+    from household_calculation import calculate_household_impact
 
-    print("  Running baseline...")
-    sim_baseline = Simulation(situation=situation)
-    print("  Running reform...")
-    sim_reform = Simulation(situation=situation, reform=reform)
-
-    # Extract arrays using axes reshape (matches PE API pattern)
-    income_range = _extract_axis_values(
-        sim_baseline, "employment_income", YEAR, situation
+    check_loaded_models()
+    result = calculate_household_impact(
+        {
+            "age_head": ex["age_head"],
+            "age_spouse": ex["age_spouse"],
+            "dependent_ages": ex["dependent_ages"],
+            "income": ex["income"],
+            "year": YEAR,
+            "max_earnings": MAX_EARNINGS,
+            "state_code": ex["state_code"],
+            "in_nyc": ex["in_nyc"],
+        }
     )
-    baseline_net = _extract_axis_values(
-        sim_baseline, "household_net_income", YEAR, situation
-    )
-    reform_net = _extract_axis_values(
-        sim_reform, "household_net_income", YEAR, situation
-    )
-    baseline_mtr = _extract_axis_values(
-        sim_baseline, "marginal_tax_rate", YEAR, situation
-    )
-    reform_mtr = _extract_axis_values(
-        sim_reform, "marginal_tax_rate", YEAR, situation
-    )
+    return round_result(result)
 
-    net_income_change = [
-        reform_net[i] - baseline_net[i] for i in range(len(baseline_net))
-    ]
 
-    baseline_at = _interpolate(income_range, baseline_net, ex["income"])
-    reform_at = _interpolate(income_range, reform_net, ex["income"])
-
-    def _round_list(lst, decimals=2):
-        return [round(v, decimals) for v in lst]
-
+def round_result(result: dict) -> dict:
     return {
-        "income_range": _round_list(income_range, 0),
-        "net_income_change": _round_list(net_income_change),
-        "baseline_net_income": _round_list(baseline_net),
-        "reform_net_income": _round_list(reform_net),
-        "baseline_mtr": _round_list(baseline_mtr, 4),
-        "reform_mtr": _round_list(reform_mtr, 4),
+        "income_range": _round_list(result["income_range"], 0),
+        "net_income_change": _round_list(result["net_income_change"]),
+        "baseline_net_income": _round_list(result["baseline_net_income"]),
+        "reform_net_income": _round_list(result["reform_net_income"]),
+        "baseline_mtr": _round_list(result["baseline_mtr"], 4),
+        "reform_mtr": _round_list(result["reform_mtr"], 4),
         "benefit_at_income": {
-            "baseline": round(baseline_at, 2),
-            "reform": round(reform_at, 2),
-            "difference": round(reform_at - baseline_at, 2),
+            name: round(value, 2)
+            for name, value in result["benefit_at_income"].items()
         },
         "x_axis_max": MAX_EARNINGS,
     }
 
 
+def check_model_versions():
+    for name, expected in HOUSEHOLD_MODEL_VERSIONS.items():
+        try:
+            package = distribution(name)
+        except PackageNotFoundError:
+            raise SystemExit(f"Expected {name}=={expected}, found no package metadata.")
+        if package.version != expected:
+            raise SystemExit(f"Expected {name}=={expected}, found {package.version}.")
+
+
+def check_loaded_models():
+    """A local checkout can shadow the package that supplied the metadata."""
+    for name, expected in HOUSEHOLD_MODEL_VERSIONS.items():
+        package = distribution(name)
+        module = name.replace("-", "_")
+        loaded = Path(sys.modules[module].__file__).resolve()
+        if loaded != package.locate_file(f"{module}/__init__.py").resolve():
+            raise SystemExit(f"Expected {name}=={expected}, but imported {loaded}.")
+
+
 def main():
+    check_model_versions()
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
     for ex in EXAMPLES:

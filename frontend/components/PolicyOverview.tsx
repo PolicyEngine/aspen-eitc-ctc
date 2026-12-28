@@ -12,6 +12,7 @@ import {
   Legend,
   ReferenceLine,
 } from 'recharts';
+import modelVersions from '@/lib/data/modelVersions.json';
 import policyOverviewData from '@/lib/data/policyOverviewData.json';
 import type { PolicyCurveResponse } from '@/lib/types';
 
@@ -388,6 +389,32 @@ export default function PolicyOverview() {
             </LineChart>
           </ResponsiveContainer>
         </div>
+      </div>
+
+      {/* Model versions */}
+      <div className="border-t pt-4 text-sm text-gray-500">
+        <p className="font-medium mb-1">Model</p>
+        <p>
+          {process.env.NEXT_PUBLIC_HOUSEHOLD_API_URL
+            ? 'The household results use'
+            : 'The example households use'}{' '}
+          <a
+            href="https://github.com/PolicyEngine/policyengine-us"
+            target="_blank"
+            rel="noreferrer"
+            className="text-primary-600 hover:underline"
+          >
+            version {modelVersions['policyengine-us']} of PolicyEngine&rsquo;s US model
+          </a>.{' '}
+          {!process.env.NEXT_PUBLIC_HOUSEHOLD_API_URL &&
+            'Other households use the version that PolicyEngine’s API runs. '}
+          The national figures come from an earlier version, calculated in April 2026.
+        </p>
+        <p>
+          We assume that the person with earnings works 35 hours a week, which counts
+          toward SNAP&apos;s work requirement. In version {modelVersions['policyengine-us']}, net
+          income doesn&apos;t include the value of a Head Start place.
+        </p>
       </div>
 
       {/* Sources */}

@@ -6,6 +6,8 @@ import os
 
 import modal
 
+from scripts.model_versions import HOUSEHOLD_MODEL_VERSIONS, VERSIONS_FILE
+
 
 APP_NAME = os.environ.get("MODAL_APP_NAME", "aspen-eitc-ctc")
 
@@ -13,14 +15,14 @@ app = modal.App(APP_NAME)
 
 image = (
     modal.Image.debian_slim(python_version="3.11")
-    .apt_install("git")
     .pip_install(
         "fastapi>=0.115.0",
         "pydantic>=2.0",
         "httpx>=0.28.0",
         "tables>=3.10.2",
-        "git+https://github.com/PolicyEngine/policyengine-us.git",
+        *(f"{name}=={version}" for name, version in HOUSEHOLD_MODEL_VERSIONS.items()),
     )
+    .add_local_file(VERSIONS_FILE, f"/root/{VERSIONS_FILE}", copy=True)
     .add_local_python_source("scripts", copy=True)
 )
 
