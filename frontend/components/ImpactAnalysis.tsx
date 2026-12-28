@@ -334,14 +334,17 @@ function MTRChart({ data, xMax, income, year }: ChartProps) {
           <LineChart data={chartData} margin={{ left: 30, right: 20, top: 5, bottom: 5 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#e0e0e0" />
             <XAxis dataKey="income" type="number" tickFormatter={formatIncome} stroke="#666"
-              domain={[0, xMax]} allowDecimals={false}
+              domain={[0, xMax]} allowDecimals={false} allowDataOverflow
             />
             <YAxis tickFormatter={(v: number) => `${(v * 100).toFixed(0)}%`} stroke="#666" width={60}
               domain={[-2, 2]}
               label={{ value: 'Marginal Tax Rate', angle: -90, position: 'left', offset: 0, style: { fill: '#666', fontSize: 12, textAnchor: 'middle' } }}
             />
             <Tooltip formatter={(value: number) => `${(value * 100).toFixed(1)}%`}
-              labelFormatter={(value: number) => `Employment Income: ${formatCurrency(value - step / 2)} to ${formatCurrency(value + step / 2)}`}
+              labelFormatter={(_, payload) => {
+                const { start, end } = payload?.[0]?.payload ?? {};
+                return `Employment Income: ${formatCurrency(start ?? 0)} to ${formatCurrency(end ?? 0)}`;
+              }}
             />
             <Legend verticalAlign="top" />
             <ReferenceLine y={0} stroke="#e0e0e0" strokeWidth={1} />
